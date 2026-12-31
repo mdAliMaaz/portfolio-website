@@ -4,6 +4,7 @@ import { createMovers } from './movers.js';
 import { createUFO } from './ufo.js';
 import { createEquations } from './equations.js';
 import { createPolice } from './police.js';
+import { createPark } from './park.js';
 import { drawMathFit } from './mathText.js';
 
 /* A dark cyberpunk megacity: rain-lashed neon canyon, wet grid street,
@@ -276,6 +277,7 @@ export function createWorld(scene) {
   const ufo = createUFO(scene, GY);
   const eqs = createEquations(scene, GY);
   const police = createPolice(scene, GY);
+  const park = createPark(scene, GY);
 
   // UFO tractor-beam abduction: drag the saucer over the broken TV and it lifts into the beam.
   const tvHome = { p: tv.group.position.clone(), rx: tv.group.rotation.x, ry: tv.group.rotation.y, rz: tv.group.rotation.z };
@@ -305,7 +307,7 @@ export function createWorld(scene) {
   const api = {
     lookY: 9, exposure: 0.6, bloom: 0.55, threshold: 0.8,
     update(t, camera) {
-      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); abduction(t); eqs.update(t); police.update(t);
+      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); abduction(t); eqs.update(t); police.update(t); park.update(t);
       shared.uT.value = t; shared.uCam.value.copy(camera.position);
       sky.position.copy(camera.position);
       ground.position.x = camera.position.x; ground.position.z = camera.position.z;
@@ -313,6 +315,6 @@ export function createWorld(scene) {
     },
   };
   api.ufo = ufo; api.tvGroup = tv.group; api.pokeTV = tv.poke; api.forceStrike = () => { forceNext = true; };
-  api.setLowQuality = low => { movers.setLowQuality(low); eqs.setLowQuality(low); police.setLowQuality(low); rain.geometry.setDrawRange(0, low ? Math.floor(RN * 2 * 0.35) : RN * 2); };
+  api.setLowQuality = low => { movers.setLowQuality(low); eqs.setLowQuality(low); police.setLowQuality(low); park.setLowQuality(low); rain.geometry.setDrawRange(0, low ? Math.floor(RN * 2 * 0.35) : RN * 2); };
   return api;
 }
