@@ -5,6 +5,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { createWorld as createUtopia } from './world.js';
 import { createWorld as createCyber } from './cyber.js';
 import { createAudio } from './audio.js';
+import { createTerminal } from './terminal.js';
+import { createTelemetry } from './telemetry.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const N = 60000;
@@ -16,7 +18,9 @@ const scene = new THREE.Scene();
 const worldKind = new URLSearchParams(location.search).get('world') || 'cyber';
 const world = worldKind === 'utopia' ? createUtopia(scene) : createCyber(scene);
 const audio = createAudio();
-world.onStrike = amp => audio.thunder(amp);
+const prefersReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let shake = 0;
+world.onStrike = amp => { audio.thunder(amp); if (!prefersReduced) shake = Math.min(0.7, shake + amp * 0.6); };
 const soundBtn = document.getElementById('sound');
 soundBtn?.addEventListener('click', () => {
   const on = audio.toggle();
@@ -177,14 +181,39 @@ pills.forEach((b, i) => b.addEventListener('click', () => go(i)));
 const startScene = +new URLSearchParams(location.search).get('scene');   // e.g. ?scene=1 opens Work
 if (startScene) { go(startScene); current = target; }
 
+/* ---------- console + telemetry ---------- */
+const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+const isPlaceholder = v => !v || /your-handle|example\.com/.test(v);
+const contact = {
+  email: (v => isPlaceholder(v) ? '' : v)(document.querySelector('.links a[href^="mailto:"]')?.getAttribute('href')?.replace('mailto:', '')),
+  github: (v => isPlaceholder(v) ? '' : v)(document.querySelector('.links a[href*="github"]')?.getAttribute('href')),
+  linkedin: (v => isPlaceholder(v) ? '' : v)(document.querySelector('.links a[href*="linkedin"]')?.getAttribute('href')),
+};
+const projectList = [...document.querySelectorAll('.projects a span')].map(s => clean(s.textContent));
+const sceneLabels = [...document.querySelectorAll('.surround p')].map(p => clean(p.textContent));   // Signal, Work, …
+let lastFps = 60;
+const telemetry = createTelemetry();
+createTerminal({
+  scenes: sceneLabels,
+  projects: projectList,
+  contact,
+  go,
+  info: i => clean(panels[i]?.querySelector('.sm')?.textContent) || sceneLabels[i],
+  toggleSound: () => { soundBtn?.click(); return audio.on; },
+  strike: () => world.forceStrike?.(),
+  fps: () => lastFps,
+});
+
+const typing = () => document.activeElement?.tagName === 'INPUT';
 let wheelAcc = 0, wheelLock = 0;
 addEventListener('wheel', e => {
   const now = performance.now();
-  if (now < wheelLock) return;
+  if (now < wheelLock || typing()) return;
   wheelAcc += e.deltaY;
   if (Math.abs(wheelAcc) > 60) { go(idx + Math.sign(wheelAcc)); wheelAcc = 0; wheelLock = now + 900; }
 }, { passive: true });
 addEventListener('keydown', e => {
+  if (typing()) return;
   if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) go(idx + 1);
   if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) go(idx - 1);
 });
@@ -192,8 +221,12 @@ addEventListener('keydown', e => {
 /* ---------- drag to rotate (with inertia) + swipe ---------- */
 let dragging = false, lx = 0, ly = 0, vx = 0, vy = 0, yaw = 0, pitch = 0, sx = 0, sy = 0;
 const cursor = document.getElementById('cursor');
+let ufoDrag = false;
 addEventListener('pointerdown', e => {
   if (e.target.closest('button,a')) return;
+  if (world.ufo?.hitTest(e.clientX, e.clientY, camera)) {                 // grabbed the UFO instead of the scene
+    ufoDrag = true; world.ufo.dragStart(e.clientX, e.clientY); cursor.classList.add('down'); sx = e.clientX; sy = e.clientY; return;
+  }
   dragging = true; lx = sx = e.clientX; ly = sy = e.clientY; cursor.classList.add('down');
 });
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -204,6 +237,7 @@ const overTV = (x, y) => {
 };
 addEventListener('pointerup', e => {
   cursor.classList.remove('down');
+  if (ufoDrag) { ufoDrag = false; world.ufo.dragEnd(); return; }
   if (Math.hypot(e.clientX - sx, e.clientY - sy) < 6 && !e.target.closest('button,a') && overTV(e.clientX, e.clientY)) world.pokeTV?.();
   if (dragging && innerWidth <= 800 && Math.abs(e.clientY - sy) > 70 && Math.abs(e.clientY - sy) > Math.abs(e.clientX - sx)) go(idx + (sy > e.clientY ? 1 : -1));
   dragging = false;
@@ -213,8 +247,9 @@ let cx = innerWidth / 2, cy = innerHeight / 2, tx = cx, ty = cy;
 addEventListener('pointermove', e => {
   mTarget.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   tx = e.clientX; ty = e.clientY;
+  if (ufoDrag) { world.ufo.dragMove(e.clientX, e.clientY); return; }
   if (dragging) { vx = (e.clientX - lx) * 0.005; vy = (e.clientY - ly) * 0.005; lx = e.clientX; ly = e.clientY; }
-  cursor.classList.toggle('hot', !!e.target.closest('button,a') || overTV(e.clientX, e.clientY));
+  cursor.classList.toggle('hot', !!e.target.closest('button,a') || overTV(e.clientX, e.clientY) || !!world.ufo?.hitTest(e.clientX, e.clientY, camera));
 });
 
 addEventListener('resize', () => {
@@ -264,24 +299,68 @@ function frame() {
   const path = (a) => { const i = Math.min(Math.floor(current), LAST - 1), f = current - i; return a[i] + (a[i + 1] - a[i]) * f; };
   camera.position.set(path([0, -4, 1, 4, -3, 0]), path([4, 6, 3, 2, 8, 5]), 9 + path([0, -3, 0, 2, -6, 0]));
   camera.lookAt(path([0, -2, 0, 2, -1, 0]), world.lookY + path([0, 1, 0, 0, 3, 0]), -30);
+  if (shake > 0.001) {                                             // lightning rattles the camera
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+    camera.rotateZ((Math.random() - 0.5) * shake * 0.03);
+    shake *= Math.pow(0.015, dt);
+  }
   world.update(t, camera);
   const wide = innerWidth > 800;
   points.position.x += ((wide ? 2.2 : 0) - points.position.x) * 0.05;
   points.position.y += ((wide ? 3.5 : 4.5) - points.position.y) * 0.05;
   bloom.strength = world.bloom + Math.sin(t * 0.8) * 0.05;
+
+  // feed the telemetry readout: scene, a wandering signal/noise ratio, entropy that peaks mid-morph
+  lastFps = Math.round(lastFps * 0.9 + (rawDt > 0 ? 1 / rawDt : 60) * 0.1);
+  const morph = Math.abs(current - Math.round(current));           // 0 settled, .5 mid-transition
+  telemetry.update(rawDt, {
+    scene: (SHAPES[Math.round(current)]?.name || '—').split(' · ')[0],
+    snrTarget: 46 - morph * 34 + Math.sin(t * 0.7) * 3 + shake * 20,
+    entTarget: 0.9 + morph * 2.6 + Math.sin(t * 1.3) * 0.15,
+  });
+
   composer.render();
   requestAnimationFrame(frame);
 }
 frame();
 
-/* ---------- preloader ---------- */
-const pre = document.getElementById('preloader'), count = document.getElementById('count');
-let n = location.search.includes('nopre') ? 100 : 0;
-if (n) pre.style.display = 'none';
-const tick = setInterval(() => {
-  n = Math.min(100, n + 2 + Math.random() * 6);
-  count.textContent = String(Math.floor(n)).padStart(3, '0');
-  pre.querySelector('i').style.setProperty('--p', n / 100);
-  if (n >= 100) { clearInterval(tick); setTimeout(() => pre.classList.add('done'), 250); }
-}, 40);
+/* ---------- preloader: a boot log, in keeping with the "system under observation" theme ---------- */
+const pre = document.getElementById('preloader');
+const bootlog = document.getElementById('bootlog');
+const count = document.getElementById('count');
+const barFill = pre.querySelector('.bootbar i');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function runBoot() {
+  const steps = [
+    ['booting SIGNAL//OS  v2.6', 4],
+    ['mounting /dev/observer', 10],
+    ['loading render pipeline + shaders', 26],
+    ['decrypting portfolio.sig', 40],
+    ['calibrating observability lattice', 55],
+    ['spawning 60,000 particles', 72],
+    ['wiring telemetry + console', 85],
+    ['establishing uplink to the grid', 97],
+  ];
+  for (const [label, pct] of steps) {
+    const row = document.createElement('div');
+    row.innerHTML = `<span class="b-arr">&gt;</span> ${label} <span class="b-dots">…</span>`;
+    bootlog.appendChild(row);
+    await wait(90 + Math.random() * 120);
+    row.querySelector('.b-dots').outerHTML = '<b class="b-ok">ok</b>';
+    const start = +count.textContent || 0;
+    for (let p = start; p <= pct; p++) { count.textContent = String(p).padStart(3, '0'); barFill.style.width = p + '%'; await wait(5); }
+    bootlog.scrollTop = bootlog.scrollHeight;
+  }
+  for (let p = 97; p <= 100; p++) { count.textContent = String(p).padStart(3, '0'); barFill.style.width = p + '%'; await wait(8); }
+  const done = document.createElement('div');
+  done.className = 'b-signal'; done.textContent = '■ SIGNAL ACQUIRED';
+  bootlog.appendChild(done);
+  await wait(420);
+  pre.classList.add('done');
+}
+
+if (location.search.includes('nopre')) pre.style.display = 'none';
+else runBoot();
 

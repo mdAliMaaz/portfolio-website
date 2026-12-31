@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { createBrokenTV } from './brokenTv.js';
+import { createMovers } from './movers.js';
+import { createUFO } from './ufo.js';
+import { createEquations } from './equations.js';
+import { drawMathFit } from './mathText.js';
 
 /* A dark cyberpunk megacity: rain-lashed neon canyon, wet grid street,
    glowing windows, holo-signs (observability × philosophy × math), flying traffic. */
@@ -154,22 +158,27 @@ export function createWorld(scene) {
   bars.frustumCulled = false; scene.add(bars);
 
   /* holo-signs: observability × philosophy × math */
-  const words = ['TRACE', '監視', 'COGITO', 'ΔS ≥ 0', 'LOGS', 'P99', '∇×B = μJ', 'METRICS', 'SPAN', 'π', 'ERGO SUM', 'SLO', '∇L', 'ReLU', 'argmin θ'];
+  const words = [
+    'TRACE', 'σ(z) = 1/(1+e^{-z})', 'COGITO', 'L = −Σ y_i log ŷ_i', '監視', 'θ ← θ − η∇L(θ)', 'P99',
+    'softmax(z_i) = e^{z_i}/Σ_j e^{z_j}', 'ERGO SUM', '∂L/∂w = ∂L/∂ŷ · ∂ŷ/∂z · ∂z/∂w', 'SLO', 'Attention = softmax(QK^T/√d_k)V',
+    'ReLU(x) = max(0, x)', 'D_KL(P‖Q)', 'ΔS ≥ 0',
+  ];
+  const isMath = w => /[=←≥‖_^]/.test(w);
   const colors = ['#ff1f6b', '#18d8ff', '#ff2a3f', '#b455ff', '#ffb02e'];
   const signs = [];
   words.forEach((wd, i) => {
-    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256;
+    const cv = document.createElement('canvas'); cv.width = 768; cv.height = 256;
     const g = cv.getContext('2d'); const col = colors[i % colors.length];
-    g.fillStyle = col + '22'; g.fillRect(8, 8, 496, 240);
-    g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 8, 496, 240);
-    g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 24; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `700 ${wd.length > 6 ? 70 : 110}px "Clash Display", system-ui, sans-serif`;
-    g.fillText(wd, 256, 134);
+    g.fillStyle = col + '22'; g.fillRect(8, 8, 752, 240);
+    g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(8, 8, 752, 240);
+    g.fillStyle = col; g.shadowColor = col; g.shadowBlur = 24;
+    if (isMath(wd)) drawMathFit(g, wd, 384, 130, 78, 700);
+    else { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${wd.length > 6 ? 76 : 120}px "Clash Display", system-ui, sans-serif`; g.fillText(wd, 384, 134); }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const side = i % 2 ? 1 : -1, sw = 11 + (i % 3) * 2;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 2), new THREE.MeshBasicMaterial({
+    const side = i % 2 ? 1 : -1, sw = 15 + (i % 3) * 2;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 3), new THREE.MeshBasicMaterial({
       map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    mesh.position.set(side * 15.6, GY + 8 + (i * 7) % 26, -14 - i * 13);
+    mesh.position.set(side * 15.6, GY + 8 + (i * 7) % 28, -12 - i * 12);
     mesh.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     mesh.userData = { ph: i * 1.9 };
     scene.add(mesh); signs.push(mesh);
@@ -242,7 +251,7 @@ export function createWorld(scene) {
     bolts.forEach((l, i) => l.position.set((i - 1) * w, 0, 0));
   };
   const HOLD = location.search.includes('holdstrike');   // debug: freeze a strike for screenshots
-  const pulses = []; let nextStrike = 2.2, showBolt = false;
+  const pulses = []; let nextStrike = 2.2, showBolt = false, forceNext = false;
   const strike = (t) => {
     showBolt = rand() > .3; if (showBolt) makeBolt();
     const amp = reduce ? .25 : .4 + rand() * .25;
@@ -252,6 +261,7 @@ export function createWorld(scene) {
   };
   const stormUpdate = (t) => {
     if (HOLD) { if (!showBolt) { showBolt = true; makeBolt(); } pulses.length = 0; pulses.push([t - .001, .55]); nextStrike = 1e9; }
+    if (forceNext) { forceNext = false; strike(t); }
     if (t > nextStrike) strike(t);
     let f = 0;
     for (const [tp, a] of pulses) if (t > tp) f = Math.max(f, a * Math.exp(-(t - tp) * 9));
@@ -261,18 +271,21 @@ export function createWorld(scene) {
   };
 
   const tv = createBrokenTV(scene, GY);
+  const movers = createMovers(scene, shared, GY);
+  const ufo = createUFO(scene, GY);
+  const eqs = createEquations(scene, GY);
 
   const api = {
     lookY: 9, exposure: 0.6, bloom: 0.55, threshold: 0.8,
     update(t, camera) {
-      stormUpdate(t); tv.update(t);
+      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); eqs.update(t);
       shared.uT.value = t; shared.uCam.value.copy(camera.position);
       sky.position.copy(camera.position);
       ground.position.x = camera.position.x; ground.position.z = camera.position.z;
       signs.forEach(s => { s.material.opacity = .75 + .25 * Math.sin(t * 3 + s.userData.ph) * (Math.sin(t * .7 + s.userData.ph) > .92 ? 3 : 1); });
     },
   };
-  api.tvGroup = tv.group; api.pokeTV = tv.poke;
-  api.setLowQuality = low => { rain.geometry.setDrawRange(0, low ? Math.floor(RN * 2 * 0.35) : RN * 2); };
+  api.ufo = ufo; api.tvGroup = tv.group; api.pokeTV = tv.poke; api.forceStrike = () => { forceNext = true; };
+  api.setLowQuality = low => { movers.setLowQuality(low); eqs.setLowQuality(low); rain.geometry.setDrawRange(0, low ? Math.floor(RN * 2 * 0.35) : RN * 2); };
   return api;
 }

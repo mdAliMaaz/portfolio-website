@@ -40,11 +40,19 @@ a{color:inherit;cursor:none}
 #cursor.hot{width:60px;height:60px;margin:-30px 0 0 -30px;background:#ff003333}
 #cursor.down{width:20px;height:20px;margin:-10px 0 0 -10px;background:var(--red)}
 
-#preloader{position:fixed;inset:0;background:#000;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;transition:opacity .9s .1s,visibility 0s 1s}
-#preloader #count{color:var(--red);font-size:clamp(60px,12vw,160px);font-weight:700;letter-spacing:-.04em}
-#preloader i{display:block;width:160px;height:1px;background:#ff003333;position:relative;overflow:hidden}
-#preloader i::after{content:"";position:absolute;inset:0;background:var(--red);transform:scaleX(var(--p,0));transform-origin:left}
+#preloader{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 40%,#140410,#000 75%);z-index:100;display:flex;justify-content:center;align-items:center;transition:opacity .9s .1s,visibility 0s 1s}
 #preloader.done{opacity:0;visibility:hidden}
+.boot{width:min(560px,86vw);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;line-height:1.75;color:#cfd4e6}
+#bootlog{margin:0;max-height:46vh;overflow:hidden;white-space:pre-wrap;text-shadow:0 0 8px #18d8ff33}
+#bootlog .b-arr{color:var(--red);text-shadow:0 0 8px #ff0033}
+#bootlog .b-dots{color:#555}
+#bootlog .b-ok{color:#37f3a0;font-weight:700;text-shadow:0 0 10px #37f3a0aa}
+#bootlog .b-signal{margin-top:12px;color:#fff;font-weight:700;letter-spacing:.3em;text-shadow:0 0 10px #ff1f5a,0 0 30px #ff0033;animation:bootblink .7s steps(2) infinite}
+@keyframes bootblink{50%{opacity:.45}}
+.bootfoot{margin-top:16px;display:flex;align-items:center;gap:14px}
+.bootbar{flex:1;height:2px;background:#ff003326;overflow:hidden}
+.bootbar i{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--red),#18d8ff);box-shadow:0 0 12px #ff0033}
+.bootfoot #count{color:var(--red);font-weight:700;letter-spacing:.1em;text-shadow:0 0 10px #ff0033}
 
 @media (max-width:800px){
   .title-container{top:22px;left:20px}
@@ -147,7 +155,7 @@ html::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:3;back
 .projects a:hover{background:#ff003318;padding-left:14px;text-shadow:0 0 14px #ff0033}.projects a:hover i{transform:translate(3px,-3px)}
 
 /* ---------- sound toggle ---------- */
-.sound{position:fixed;left:500px;bottom:38px;z-index:6;display:flex;align-items:center;gap:8px;height:28px;padding:0 14px;border:1px solid #ff003366;border-radius:30px;
+.sound{position:fixed;left:700px;bottom:38px;z-index:6;display:flex;align-items:center;gap:8px;height:28px;padding:0 14px;border:1px solid #ff003366;border-radius:30px;
   font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#8a8a9a;transition:.3s}
 .sound i{width:7px;height:7px;border-radius:50%;background:#555;transition:.3s}
 .sound:hover,.sound.on{color:var(--red);border-color:var(--red);box-shadow:0 0 14px #ff003355}
@@ -165,7 +173,7 @@ html.nogl .panel{position:static;opacity:1;transform:none;filter:none;margin-bot
 html.nogl body::before,html.nogl body::after,html.nogl::after{display:none}
 
 @media (max-width:800px){
-  .sound{left:auto;right:14px;bottom:78px;width:34px;height:34px;padding:0;justify-content:center}
+  .sound{left:auto;transform:none;right:14px;bottom:78px;width:34px;height:34px;padding:0;justify-content:center}
   .sound span{display:none}
   .pills{left:0!important;right:0!important;width:100%;max-width:none!important;transform:none!important;justify-content:center;gap:2px;overflow:visible!important}
   .surround{width:56px!important}.surround p{font-size:10.5px!important}
@@ -174,3 +182,61 @@ html.nogl body::before,html.nogl body::after,html.nogl::after{display:none}
   .projects a{font-size:15px}
   .pills{overflow-x:auto;max-width:100vw}
 }
+
+/* ---------- ML equations in the Math scene ---------- */
+.eqs{margin-top:16px;display:grid;gap:4px;max-width:560px;font-family:"Cambria Math","STIX Two Math","Times New Roman",serif}
+.eqs p{margin:0;padding:3px 0 3px 14px;border-left:2px solid var(--red);font-size:18px;line-height:1.35;color:#eaf6ff;
+  text-shadow:0 0 6px #18d8ffaa,0 0 20px #18d8ff66;background:linear-gradient(90deg,#ff003322,#0000 70%)}
+.eqs i{font-style:italic}.eqs sub,.eqs sup{font-size:.62em;line-height:0}
+.eqs span{margin-left:12px;font:500 10px/1 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#ff6b86;text-shadow:0 0 8px #ff0033}
+@media (max-width:800px){.eqs p{font-size:15px}.eqs span{display:none}}
+
+/* ---------- interactive console ---------- */
+.term{position:fixed;left:0;right:0;bottom:0;z-index:40;height:min(42vh,360px);
+  background:linear-gradient(180deg,#07070cf2,#0a0612fa);backdrop-filter:blur(8px);border-top:1px solid #ff003355;
+  box-shadow:0 -12px 40px #000c,0 0 60px #ff003322 inset;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#d4dae8;
+  display:flex;flex-direction:column;transform:translateY(100%);transition:transform .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.term.on{transform:none;pointer-events:auto}
+.term-bar{display:flex;align-items:center;gap:2px;padding:7px 14px;border-bottom:1px solid #ffffff12;font-size:12px;color:#8a90a6}
+.term-bar b{color:#37f3a0;font-weight:600}.term-bar span{color:#8a90a6}.term-bar em{font-style:italic;color:#ff6b86;margin-left:8px}
+.term-x{margin-left:auto;color:#8a90a6;font-size:20px;line-height:1;width:26px;height:26px;border-radius:6px;cursor:pointer}
+.term-x:hover{color:#fff;background:#ff003333}
+.term-out{flex:1;overflow-y:auto;padding:12px 16px;scrollbar-width:thin;scrollbar-color:#ff003355 transparent}
+.term-line{padding:1px 0;white-space:pre-wrap;word-break:break-word}
+.term-line a{color:#18d8ff;text-shadow:0 0 8px #18d8ff66}
+.term-line b{color:#fff}
+.term-line.muted,.term-line .muted{color:#7f879c}
+.term-line.ok{color:#37f3a0}.term-line.err{color:#ff5a7a}.term-line.echo{color:#aab0c4}
+.term-ps{color:var(--red);text-shadow:0 0 8px #ff0033}
+.term-in{display:flex;align-items:center;gap:8px;padding:9px 16px 13px;border-top:1px solid #ffffff10}
+.term-in input{flex:1;background:none;border:0;outline:0;color:#fff;font:inherit;caret-color:var(--red);text-shadow:0 0 6px #ffffff55}
+
+/* ---------- telemetry readout ---------- */
+.telem{position:fixed;right:22px;top:50%;transform:translateY(-50%) translateX(14px);z-index:6;width:186px;
+  padding:13px 14px;border:1px solid #ffffff14;border-radius:10px;
+  background:linear-gradient(180deg,#0a0a12cc,#0a0612b3);backdrop-filter:blur(6px);box-shadow:0 0 30px #0007,0 0 0 1px #ff003311;
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#cfd4e6;pointer-events:none;
+  opacity:0;visibility:hidden;transition:opacity .4s,transform .4s}
+.telem.on{opacity:1;visibility:visible;transform:translateY(-50%)}
+.telem-h{display:flex;align-items:center;gap:7px;font-size:9px;letter-spacing:.22em;color:#ff6b86;margin-bottom:11px;text-shadow:0 0 8px #ff003366}
+.telem-h .dot{width:6px;height:6px;border-radius:50%;background:#37f3a0;box-shadow:0 0 8px #37f3a0;animation:pulse 1.6s infinite}
+.telem-row{display:flex;justify-content:space-between;align-items:baseline;margin:5px 0}
+.telem-row label{color:#737b92;letter-spacing:.08em;text-transform:uppercase;font-size:9px}
+.telem-row b{font-weight:600;color:#eaf0ff;letter-spacing:.03em}
+.telem-row b.ok{color:#37f3a0}.telem-row b.warn{color:#ffb02e}.telem-row b.err{color:#ff5a7a}
+.telem-metric{margin:7px 0}
+.telem-metric canvas{display:block;width:100%;height:30px;margin-top:3px;opacity:.9}
+.telem-bar{height:3px;background:#ffffff14;border-radius:3px;overflow:hidden;margin:2px 0 4px}
+.telem-bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,#18d8ff,#ff2a6b);transition:width .25s}
+.telem-toggle{position:fixed;right:22px;bottom:92px;z-index:6;width:30px;height:30px;border-radius:50%;
+  border:1px solid #ffffff22;display:flex;align-items:center;justify-content:center;color:#8a90a6;transition:.3s}
+.telem-toggle i{width:12px;height:12px;border:1.5px solid currentColor;border-radius:50%;position:relative}
+.telem-toggle i::after{content:'';position:absolute;inset:3px;border-radius:50%;background:currentColor}
+.telem-toggle:hover,.telem-toggle.on{color:var(--red);border-color:var(--red);box-shadow:0 0 14px #ff003355}
+
+@media (max-width:980px){.telem,.telem-toggle{display:none}}
+@media (max-width:800px){.term{height:52vh}}
+
+.hint kbd{display:inline-block;padding:0 5px;border:1px solid #ffffff2a;border-radius:4px;color:#ff9db0;font:inherit;font-size:11px;box-shadow:0 0 8px #ff003322}
+html.nogl .term,html.nogl .telem,html.nogl .telem-toggle{display:none}
