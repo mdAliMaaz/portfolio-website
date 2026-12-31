@@ -382,6 +382,50 @@ export function createWorld(scene) {
   })();
   const _cp = new THREE.Vector3(), _ct = new THREE.Vector3(), _cup = new THREE.Vector3(0, 1, 0), _c0 = new THREE.Vector3(), _cm = new THREE.Matrix4();
 
+  /* ---- a giant wheel over the sea on the left ---- */
+  const wheel = (() => {
+    const WPAL = [0xff8fc8, 0x2fe6a8, 0xffd27a, 0xb48cff, 0x8fd8ff];
+    const R = 44, W = R * 0.16, hubY = R + 5;
+    const grp = new THREE.Group(); grp.position.set(-50, waterY, -70); grp.rotation.y = 0.3;
+    const spin = new THREE.Group(); spin.position.y = hubY; grp.add(spin);
+    const rimMat = lit(0xff8fc8), innMat = lit(0xb48cff), spokeMat = lit(0x2fe6a8);
+    [-W / 2, W / 2].forEach(z => {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.7, 8, 90), rimMat); rim.position.z = z; spin.add(rim);
+      const inn = new THREE.Mesh(new THREE.TorusGeometry(R * 0.5, 0.45, 8, 60), innMat); inn.position.z = z; spin.add(inn);
+    });
+    const NS = 18, sg = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i < NS; i++) {
+      const a = i / NS * Math.PI * 2;
+      const sp = new THREE.Mesh(sg, spokeMat); sp.scale.set(R, 0.22, 0.22); sp.position.set(Math.cos(a) * R / 2, Math.sin(a) * R / 2, 0); sp.rotation.z = a; spin.add(sp);
+      spin.add(strut(new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, -W / 2), new THREE.Vector3(Math.cos(a) * R, Math.sin(a) * R, W / 2), 0.12, innMat));
+    }
+    const hubM = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.08, R * 0.08, W + 1.5, 16), lit(0xffd27a)); hubM.rotation.x = Math.PI / 2; spin.add(hubM);
+    // chasing running lights
+    const NB = 60, bp = new Float32Array(NB * 3), ba = new Float32Array(NB);
+    for (let i = 0; i < NB; i++) { const a = i / NB * Math.PI * 2; bp.set([Math.cos(a) * R, Math.sin(a) * R, (i % 2 ? W / 2 : -W / 2)], i * 3); ba[i] = i / NB; }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(bp, 3)); bg.setAttribute('ang', new THREE.BufferAttribute(ba, 1));
+    const bulbs = new THREE.Points(bg, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: shared.uT, uPx: { value: Math.min(devicePixelRatio, 2) } },
+      vertexShader: `attribute float ang; uniform float uT,uPx; varying float vA;
+        void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=4.5*uPx*(90./-mv.z); float m=fract(ang*4.-uT*0.5); vA=0.3+0.7*smoothstep(.0,.25,m)*smoothstep(.5,.25,m); }`,
+      fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(1.,.9,.7, smoothstep(.5,0.,d)*vA); }`,
+    }));
+    bulbs.frustumCulled = false; spin.add(bulbs);
+    const NG = 18, gond = [];
+    for (let i = 0; i < NG; i++) {
+      const c = new THREE.Group(), col = WPAL[i % WPAL.length];
+      const body = new THREE.Mesh(new THREE.BoxGeometry(R * 0.15, R * 0.11, W * 0.82), lit(col));
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(R * 0.17, R * 0.03, W * 0.9), lit(0xffffff)); roof.position.y = R * 0.07;
+      c.add(body, roof); grp.add(c); gond.push({ c, a: i / NG * Math.PI * 2, drop: R * 0.1 });
+    }
+    const legMat = lit(0xb48cff), spread = R * 0.75;
+    [-W / 2 - 1.2, W / 2 + 1.2].forEach(z => { [-1, 1].forEach(s => grp.add(strut(new THREE.Vector3(s * spread, 0, z), new THREE.Vector3(0, hubY, 0), 0.7, legMat))); });
+    grp.add(strut(new THREE.Vector3(0, hubY, -W / 2 - 1.2), new THREE.Vector3(0, hubY, W / 2 + 1.2), 0.5, legMat));
+    const base = new THREE.Mesh(new THREE.BoxGeometry(spread * 2.4, 1.2, W + 4), lit(0x3a2b5c)); base.position.y = 0.6; grp.add(base);
+    scene.add(grp);
+    return { spin, gond, hubY, R, bulbs, speed: 0.2 };
+  })();
+
   return {
     lookY: 1.6, bloom: 0.62, threshold: 0.6, exposure: 1.05,
     update(t, camera) {
@@ -415,6 +459,10 @@ export function createWorld(scene) {
       c.car.position.copy(_cp).y += 0.9; _cm.lookAt(_c0, _ct, _cup); c.car.quaternion.setFromRotationMatrix(_cm);
       c.glow.position.copy(c.car.position);
       c.trail.forEach((s, i) => { let u = c.u - (i + 1) * 0.004; if (u < 0) u += 1; c.curve.getPointAt(u, s.position); s.position.y += 0.9; s.material.opacity = 0.5 * (1 - i / c.trail.length); });
+      // Ferris wheel: spin and keep gondolas hanging upright
+      wheel.spin.rotation.z = t * wheel.speed;
+      const wth = wheel.spin.rotation.z;
+      wheel.gond.forEach(g => { const a = g.a + wth; g.c.position.set(Math.cos(a) * wheel.R, wheel.hubY + Math.sin(a) * wheel.R - g.drop, 0); g.c.rotation.z = Math.sin(t * 1.3 + g.a) * 0.08; });
     },
     setLowQuality(low) {
       petalGrp.visible = !low; lanterns.visible = !low;
@@ -423,6 +471,7 @@ export function createWorld(scene) {
       flies.geometry.setDrawRange(0, low ? 160 : 500);
       birds.forEach(b => { if (b.fl === flocks[1]) b.g.visible = !low; });
       coaster.glow.visible = !low; coaster.trail.forEach(s => s.visible = !low);
+      wheel.bulbs.visible = !low;
     },
   };
 }
