@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createBrokenTV } from './brokenTv.js';
 import { createMovers } from './movers.js';
+import { createBatSignal } from './batSignal.js';
 import { createUFO } from './ufo.js';
 import { createEquations } from './equations.js';
 import { drawMathFit } from './mathText.js';
@@ -274,6 +275,7 @@ export function createWorld(scene) {
   const movers = createMovers(scene, shared, GY);
   const ufo = createUFO(scene, GY);
   const eqs = createEquations(scene, GY);
+  const bat = createBatSignal(scene, GY);
 
   // UFO tractor-beam abduction: drag the saucer over the broken TV and it lifts into the beam.
   const tvHome = { p: tv.group.position.clone(), rx: tv.group.rotation.x, ry: tv.group.rotation.y, rz: tv.group.rotation.z };
@@ -303,7 +305,7 @@ export function createWorld(scene) {
   const api = {
     lookY: 9, exposure: 0.6, bloom: 0.55, threshold: 0.8,
     update(t, camera) {
-      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); abduction(t); eqs.update(t);
+      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); abduction(t); eqs.update(t); bat.update(t);
       shared.uT.value = t; shared.uCam.value.copy(camera.position);
       sky.position.copy(camera.position);
       ground.position.x = camera.position.x; ground.position.z = camera.position.z;
