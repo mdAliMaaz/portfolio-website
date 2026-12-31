@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Mohammed Maaz — Observability Engineer</title>
+  <meta name="description" content="Observability engineer exploring philosophy, science and mathematics." />
+  <meta name="theme-color" content="#000000" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Mohammed Maaz — Observability Engineer · ML Aspirant" />
+  <meta property="og:description" content="An interactive cyberpunk portfolio: observability, philosophy, math and machine learning." />
+  <meta property="og:image" content="/og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23000%22/><circle cx=%2216%22 cy=%2216%22 r=%225%22 fill=%22%23f03%22/></svg>" />
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&display=swap" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="preloader"><span id="count">000</span><i></i></div>
+  <canvas id="gl"></canvas>
+  <div id="cursor"></div>
+
+  <div class="banner" id="banner" aria-label="Mohammed Maaz — Observability Engineer · ML Aspirant">
+    <div class="drop">
+      <div class="chain l" data-n="5"></div>
+      <div class="chain r r-full" data-n="5"></div>
+      <div class="chain r r-top" data-n="3" data-broken="1"></div>
+      <div class="sparks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b class="flash"></b></div>
+      <div class="swing">
+        <div class="chain r r-bot" data-n="2" data-broken="1" data-up="1"></div>
+        <div class="board">
+          <span class="ad">AD</span>
+          <div class="name">Mohammed Maaz</div>
+          <div class="role">Observability Engineer · ML Aspirant</div>
+          <div class="stripe"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="pills">
+    <button class="surround --selected" data-i="0"><p>Signal</p></button>
+    <button class="surround" data-i="1"><p>Work</p></button>
+    <button class="surround" data-i="2"><p>Projects</p></button>
+    <button class="surround" data-i="3"><p>Mind</p></button>
+    <button class="surround" data-i="4"><p>Math</p></button>
+    <button class="surround" data-i="5"><p>Contact</p></button>
+  </nav>
+
+  <div class="panels">
+    <article class="panel on" data-i="0">
+      <span class="idx">00 / Lorenz attractor</span>
+      <p class="big">Finding order<br />in chaos.</p>
+      <p class="sm">I turn oceans of telemetry into understanding — and I’m learning to teach machines to do the same. Philosophy, science and mathematics fill the rest.</p>
+    </article>
+    <article class="panel" data-i="1">
+      <span class="idx">01 / Observability</span>
+      <p class="big">Systems tell<br />the truth.</p>
+      <p class="sm">Logs, metrics, traces: three lenses on one reality. I make distributed systems legible, so the cause of an outage is a question away, not a night away.</p>
+      <ul><li>Distributed tracing</li><li>Machine learning</li><li>OpenTelemetry</li><li>DQL</li><li>SLOs</li><li>Root cause</li><li>Anomaly detection</li></ul>
+    </article>
+    <article class="panel" data-i="2">
+      <span class="idx">02 / Projects</span>
+      <p class="big">Things I<br />have built.</p>
+      <!-- TODO: replace these placeholder rows with your real projects (name, one line, link). -->
+      <ul class="projects">
+        <li><a href="#"><b>01</b><span>[Project name] <em>— one line about what it does</em></span><i>↗</i></a></li>
+        <li><a href="#"><b>02</b><span>[Project name] <em>— one line about what it does</em></span><i>↗</i></a></li>
+        <li><a href="#"><b>03</b><span>[Project name] <em>— one line about what it does</em></span><i>↗</i></a></li>
+      </ul>
+    </article>
+    <article class="panel" data-i="3">
+      <span class="idx">03 / Philosophy</span>
+      <p class="big">What can<br />be known?</p>
+      <p class="sm">“The map is not the territory.” A dashboard is a map; every metric is a decision about what to ignore. Observability is applied epistemology.</p>
+    </article>
+    <article class="panel" data-i="4">
+      <span class="idx">04 / Science, Math &amp; Machine Learning</span>
+      <p class="big">Beauty is<br />a compression.</p>
+      <p class="sm">Tiny rules, endless behaviour — the same wonder I feel watching a production system settle into a pattern nobody designed, or a neural network descend a loss surface into meaning. I’m learning machine learning from the math up.</p>
+    </article>
+    <article class="panel" data-i="5">
+      <span class="idx">05 / Contact</span>
+      <p class="big">Let’s talk<br />signal.</p>
+      <p class="sm">Observability engineer by day, ML learner and philosophy reader by night. Open to conversations about telemetry, models and meaning.</p>
+      <p class="links">
+        <!-- TODO: replace with your real links -->
+        <a href="mailto:you@example.com">Email</a>
+        <a href="https://github.com/your-handle">GitHub</a>
+        <a href="https://www.linkedin.com/in/your-handle">LinkedIn</a>
+        <!-- TODO: drop your CV into /public/cv.pdf -->
+        <a href="/cv.pdf" download>Résumé</a>
+      </p>
+    </article>
+  </div>
+
+  <div class="hud"><span id="shape-name">Lorenz attractor</span><span id="shape-eq">dx/dt = σ(y − x)</span></div>
+  <div class="hint">Drag to rotate · scroll to travel · click the TV</div>
+  <button id="sound" class="sound" aria-pressed="false" aria-label="Toggle sound"><i></i><span>Sound off</span></button>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
