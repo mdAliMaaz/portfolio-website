@@ -240,3 +240,15 @@ html.nogl body::before,html.nogl body::after,html.nogl::after{display:none}
 
 .hint kbd{display:inline-block;padding:0 5px;border:1px solid #ffffff2a;border-radius:4px;color:#ff9db0;font:inherit;font-size:11px;box-shadow:0 0 8px #ff003322}
 html.nogl .term,html.nogl .telem,html.nogl .telem-toggle{display:none}
+
+/* ---------- singularity mode (Konami / console) ---------- */
+.sing-banner{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:45;text-align:center;pointer-events:none;opacity:0;transition:opacity .5s}
+.sing-banner.on{opacity:1;animation:singpop .6s cubic-bezier(.2,1.4,.3,1)}
+.sing-banner b{display:block;font-size:clamp(42px,8vw,104px);font-weight:700;letter-spacing:.05em;color:#fff;
+  text-shadow:0 0 14px #18d8ff,0 0 42px #ff2a6b,0 0 90px #ff0033;animation:singglitch .11s steps(2) infinite}
+.sing-banner span{display:block;margin-top:10px;font:500 12px/1 ui-monospace,monospace;letter-spacing:.32em;text-transform:uppercase;color:#7fe8ff;text-shadow:0 0 10px #18d8ff}
+@keyframes singpop{0%{transform:translate(-50%,-50%) scale(.55);opacity:0}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@keyframes singglitch{0%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}100%{transform:translate(-1px,-1px)}}
+body.singularity::before{content:'';position:fixed;inset:0;z-index:4;pointer-events:none;mix-blend-mode:overlay;
+  background:linear-gradient(120deg,#18d8ff66,#ff2a6b66,#b455ff66);background-size:220% 220%;animation:singhue 1.6s linear infinite}
+@keyframes singhue{to{background-position:220% 0}}

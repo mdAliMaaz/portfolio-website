@@ -43,7 +43,7 @@ export function createUFO(scene, GY) {
 
   /* state in camera space (x,y in world units at DEPTH) */
   const pos = new THREE.Vector2(), vel = new THREE.Vector2(), want = new THREE.Vector2();
-  let dragging = false, idle = 0, init = false, lastT = 0, grab = new THREE.Vector2();
+  let dragging = false, idle = 0, init = false, lastT = 0, grab = new THREE.Vector2(), abduct = 0;
   const tmp = new THREE.Vector3(), cam = { halfW: 20, halfH: 12 };
   const clampX = x => Math.max(-13.5, Math.min(13.5, x));
   const fromNDC = (nx, ny) => want.set(clampX(nx * cam.halfW), ny * cam.halfH);
@@ -68,6 +68,7 @@ export function createUFO(scene, GY) {
     },
     dragEnd() { dragging = false; idle = 0; },
     get dragging() { return dragging; },
+    setAbduct(v) { abduct = v; },                              // 0..1, set by the world when it's lifting the TV
 
     update(t, camera) {
       const dt = Math.min(Math.max(t - lastT, 0), 0.05); lastT = t;
@@ -100,11 +101,12 @@ export function createUFO(scene, GY) {
       const sp = Math.min(vel.length() / 25, 1);
       body.rotation.z += ((-vel.x * 0.02) - body.rotation.z) * 0.15 + Math.sin(t * 1.1) * 0.0015;
       body.rotation.x += ((vel.y * 0.015) - body.rotation.x) * 0.15;
-      ring.rotation.y = t * (dragging ? 5 : 1.4);
-      lights.forEach((m, i) => m.material.color.setHSL(((t * 0.25 + i / 10) % 1), 1, dragging ? 0.65 : 0.55));
+      ring.rotation.y = t * (dragging || abduct > 0.1 ? 5 : 1.4);
+      lights.forEach((m, i) => m.material.color.setHSL(((t * 0.25 + i / 10) % 1), 1, dragging || abduct > 0.1 ? 0.65 : 0.55));
       rim.material.color.setHSL((t * 0.1 + 0.9) % 1, 1, 0.55);
-      beamU.uI.value += ((dragging ? 1.7 : 0.35 + sp * 0.5) - beamU.uI.value) * 0.12;
-      glow.intensity = (dragging ? 80 : 40) * (0.85 + 0.15 * Math.sin(t * 9));
+      const beamTarget = Math.max(abduct * 2.2, dragging ? 1.7 : 0.35 + sp * 0.5);
+      beamU.uI.value += (beamTarget - beamU.uI.value) * 0.12;
+      glow.intensity = (dragging || abduct > 0.1 ? 80 : 40) * (0.85 + 0.15 * Math.sin(t * 9));
     },
   };
 }

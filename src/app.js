@@ -192,6 +192,30 @@ const contact = {
 const projectList = [...document.querySelectorAll('.projects a span')].map(s => clean(s.textContent));
 const sceneLabels = [...document.querySelectorAll('.surround p')].map(p => clean(p.textContent));   // Signal, Work, …
 let lastFps = 60;
+
+/* ---------- hidden "singularity" mode: Konami code, or `singularity` in the console ---------- */
+let simT = 0, speed = 1, singIntensity = 0, singEnd = 0, nextSingStrike = 0;
+const singEl = document.createElement('div');
+singEl.className = 'sing-banner';
+singEl.innerHTML = '<b>▲ SINGULARITY</b><span>signal and noise collapse into one</span>';
+document.body.appendChild(singEl);
+function triggerSingularity() {
+  if (prefersReduced) return;
+  singEnd = performance.now() + 8200;
+  document.body.classList.add('singularity');
+  singEl.classList.add('on');
+  clearTimeout(singEl._hide); singEl._hide = setTimeout(() => singEl.classList.remove('on'), 2600);
+  world.forceStrike?.();
+}
+const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+let konami = 0;
+addEventListener('keydown', e => {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  konami = k === KONAMI[konami] ? konami + 1 : (k === KONAMI[0] ? 1 : 0);
+  if (konami === KONAMI.length) { konami = 0; triggerSingularity(); }
+});
+
 const telemetry = createTelemetry();
 createTerminal({
   scenes: sceneLabels,
@@ -201,6 +225,7 @@ createTerminal({
   info: i => clean(panels[i]?.querySelector('.sm')?.textContent) || sceneLabels[i],
   toggleSound: () => { soundBtn?.click(); return audio.on; },
   strike: () => world.forceStrike?.(),
+  singularity: () => triggerSingularity(),
   fps: () => lastFps,
 });
 
@@ -281,6 +306,16 @@ function frame() {
   const rawDt = clock.getDelta(), dt = Math.min(rawDt, 0.05);
   const t = clock.elapsedTime;
   if (!qParam && !lowQ && t > 3 && qFrames < 90) { qAcc += rawDt; if (++qFrames === 90 && qAcc / 90 > 0.034) setQuality(true); }   // <~30 fps → go light
+
+  // singularity warps time + summons a storm; simT is the (possibly sped-up) clock the scene runs on
+  const now = performance.now(), singActive = now < singEnd;
+  singIntensity += ((singActive ? 1 : 0) - singIntensity) * (1 - Math.pow(0.03, dt));
+  if (!singActive && singIntensity < 0.01) { document.body.classList.remove('singularity'); singEl.classList.remove('on'); }
+  speed = 1 + singIntensity * 1.7;
+  simT += dt * speed;
+  if (singActive && now > nextSingStrike && singIntensity > 0.3) { world.forceStrike?.(); nextSingStrike = now + 420 + Math.random() * 300; }
+  const t2 = reduce ? 0 : simT;
+
   current += (target - current) * (reduce ? 1 : 1 - Math.pow(0.015, dt));
   mouse.lerp(mTarget, 1 - Math.pow(0.0005, dt));
   cx += (tx - cx) * (1 - Math.pow(0.0001, dt)); cy += (ty - cy) * (1 - Math.pow(0.0001, dt));
@@ -290,10 +325,10 @@ function frame() {
   else { yaw += vx; pitch += vy; vx *= 0.94; vy *= 0.94; pitch *= 0.985; }
   pitch = Math.max(-1.1, Math.min(1.1, pitch));
 
-  mat.uniforms.uT.value = reduce ? 0 : t;
+  mat.uniforms.uT.value = t2;
   mat.uniforms.uP.value = current;
   mat.uniforms.uMouse.value.copy(mouse);
-  points.rotation.y = yaw + (reduce ? 0 : t * 0.05);
+  points.rotation.y = yaw + t2 * 0.05;                 // the time-warp (speed) already spins this faster
   points.rotation.x = pitch - mouse.y * 0.1;
   // travel through the world: sample a path with the scene index
   const path = (a) => { const i = Math.min(Math.floor(current), LAST - 1), f = current - i; return a[i] + (a[i + 1] - a[i]) * f; };
@@ -305,19 +340,20 @@ function frame() {
     camera.rotateZ((Math.random() - 0.5) * shake * 0.03);
     shake *= Math.pow(0.015, dt);
   }
-  world.update(t, camera);
+  world.update(t2, camera);
   const wide = innerWidth > 800;
   points.position.x += ((wide ? 2.2 : 0) - points.position.x) * 0.05;
   points.position.y += ((wide ? 3.5 : 4.5) - points.position.y) * 0.05;
-  bloom.strength = world.bloom + Math.sin(t * 0.8) * 0.05;
+  bloom.strength = world.bloom + Math.sin(t2 * 0.8) * 0.05 + singIntensity * 0.9;
+  renderer.toneMappingExposure = (world.exposure ?? 1) * (1 + singIntensity * 0.7);
 
   // feed the telemetry readout: scene, a wandering signal/noise ratio, entropy that peaks mid-morph
   lastFps = Math.round(lastFps * 0.9 + (rawDt > 0 ? 1 / rawDt : 60) * 0.1);
   const morph = Math.abs(current - Math.round(current));           // 0 settled, .5 mid-transition
   telemetry.update(rawDt, {
-    scene: (SHAPES[Math.round(current)]?.name || '—').split(' · ')[0],
-    snrTarget: 46 - morph * 34 + Math.sin(t * 0.7) * 3 + shake * 20,
-    entTarget: 0.9 + morph * 2.6 + Math.sin(t * 1.3) * 0.15,
+    scene: singIntensity > 0.3 ? '◇ SINGULARITY' : (SHAPES[Math.round(current)]?.name || '—').split(' · ')[0],
+    snrTarget: 46 - morph * 34 + Math.sin(t2 * 0.7) * 3 + shake * 20 - singIntensity * 40,
+    entTarget: 0.9 + morph * 2.6 + Math.sin(t2 * 1.3) * 0.15 + singIntensity * 4,
   });
 
   composer.render();

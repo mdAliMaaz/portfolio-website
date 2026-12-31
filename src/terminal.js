@@ -65,6 +65,7 @@ export function createTerminal(api) {
     },
     sound() { const on = api.toggleSound(); print(`sound ${on ? 'on' : 'off'}`, 'ok'); },
     strike() { api.strike(); print('⚡ incoming.', 'ok'); },
+    singularity() { api.singularity(); print('▲ initiating singularity… hold on.', 'ok'); },
     world(arg) {
       const w = (arg || '').toLowerCase();
       if (w !== 'cyber' && w !== 'utopia') return print('world: choose <b>cyber</b> or <b>utopia</b>', 'err');

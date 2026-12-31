@@ -275,10 +275,35 @@ export function createWorld(scene) {
   const ufo = createUFO(scene, GY);
   const eqs = createEquations(scene, GY);
 
+  // UFO tractor-beam abduction: drag the saucer over the broken TV and it lifts into the beam.
+  const tvHome = { p: tv.group.position.clone(), rx: tv.group.rotation.x, ry: tv.group.rotation.y, rz: tv.group.rotation.z };
+  let grab = 0, lastAbT = 0;
+  const abduction = (t) => {
+    const dt = Math.min(Math.max(t - lastAbT, 0), 0.05); lastAbT = t;
+    const up = ufo.group.position, tp = tv.group.position;
+    const horiz = Math.hypot(up.x - tvHome.p.x, up.z - tvHome.p.z);
+    const engaged = ufo.dragging && horiz < 8.5 && up.y > tvHome.p.y + 1;
+    grab += ((engaged ? 1 : 0) - grab) * (1 - Math.pow(0.02, dt));
+    ufo.setAbduct(grab);
+    const capX = tvHome.p.x + (up.x - tvHome.p.x) * 0.65, capZ = tvHome.p.z + (up.z - tvHome.p.z) * 0.65, capY = up.y - 7.5;
+    tp.x = tvHome.p.x + (capX - tvHome.p.x) * grab;
+    tp.z = tvHome.p.z + (capZ - tvHome.p.z) * grab;
+    tp.y = tvHome.p.y + (capY - tvHome.p.y) * grab + Math.sin(t * 2.4) * 0.3 * grab;
+    if (grab > 0.02) {
+      tv.group.rotation.y += dt * 2.4 * grab;
+      tv.group.rotation.z = tvHome.rz + Math.sin(t * 3) * 0.3 * grab;
+      tv.group.rotation.x = tvHome.rx + Math.sin(t * 2.3) * 0.18 * grab;
+    } else {
+      tv.group.rotation.x += (tvHome.rx - tv.group.rotation.x) * 0.06;
+      tv.group.rotation.y += (tvHome.ry - tv.group.rotation.y) * 0.06;
+      tv.group.rotation.z += (tvHome.rz - tv.group.rotation.z) * 0.06;
+    }
+  };
+
   const api = {
     lookY: 9, exposure: 0.6, bloom: 0.55, threshold: 0.8,
     update(t, camera) {
-      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); eqs.update(t);
+      stormUpdate(t); tv.update(t); movers.update(t); ufo.update(t, camera); abduction(t); eqs.update(t);
       shared.uT.value = t; shared.uCam.value.copy(camera.position);
       sky.position.copy(camera.position);
       ground.position.x = camera.position.x; ground.position.z = camera.position.z;
