@@ -351,6 +351,37 @@ export function createWorld(scene) {
   const portalGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff5a7a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
   portalGlow.scale.set(13, 13, 1); portalGlow.position.copy(ring.position); big.grp.add(portalGlow);
 
+  /* ---- a glowing roller coaster rising over the sea ---- */
+  const lit = c => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+  const strut = (a, b, r, mat) => { const d = new THREE.Vector3().subVectors(b, a), len = d.length(); const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 7), mat); mesh.position.copy(a).addScaledVector(d, 0.5); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()); return mesh; };
+  const coaster = (() => {
+    const grp = new THREE.Group(); grp.position.set(46, waterY, -62); grp.rotation.y = -0.42; grp.scale.setScalar(0.85);
+    const P = [
+      [-36, 1, 0], [-36, 34, 0], [-29, 37, 1], [-19, 10, 0], [-11, 4, -1],
+      [-6, 7, 0], [1, 11, 0], [9, 17, 1], [14, 27, 1], [8, 34, 0],
+      [-2, 31, -1], [-3, 21, 0], [5, 13, 0], [12, 9, 0],
+      [20, 6, 0], [27, 13, 0], [34, 5, 0], [41, 10, 0], [47, 3, 0],
+      [49, 2, -9], [25, 2, -11], [-8, 2, -10], [-34, 2, -5], [-39, 1, -2],
+    ].map(p => new THREE.Vector3(...p));
+    const curve = new THREE.CatmullRomCurve3(P, true, 'catmullrom', 0.5);
+    let minY = 1e9, maxY = -1e9; curve.getPoints(200).forEach(p => { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+    grp.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 360, 0.42, 6, true), lit(0xffd27a)));
+    const rail2 = new THREE.Mesh(new THREE.TubeGeometry(curve, 360, 0.2, 5, true), lit(0xff8fc8)); rail2.position.y = 1.1; grp.add(rail2);
+    const tieMat = lit(0x2fe6a8), colMat = lit(0x8a6ad8), N = 120;
+    for (let i = 0; i < N; i++) {
+      const u = i / N, p = curve.getPointAt(u);
+      if (i % 3 === 0) { const tie = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.3, 0.25), tieMat); tie.position.copy(p).y += 0.55; grp.add(tie); }
+      if (i % 6 === 0 && p.y > 4 && p.z > -4) grp.add(strut(new THREE.Vector3(p.x, 0, p.z), new THREE.Vector3(p.x, p.y, p.z), 0.35, colMat));
+    }
+    const car = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.6, 2.2), lit(0xfff2d0)); grp.add(car);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffd27a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.8 })); glow.scale.set(10, 10, 1); grp.add(glow);
+    const TR = 10, trail = [];
+    for (let i = 0; i < TR; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffb86a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); s.scale.setScalar(4); grp.add(s); trail.push(s); }
+    scene.add(grp);
+    return { curve, car, glow, trail, minY, maxY, u: 0, last: 0 };
+  })();
+  const _cp = new THREE.Vector3(), _ct = new THREE.Vector3(), _cup = new THREE.Vector3(0, 1, 0), _c0 = new THREE.Vector3(), _cm = new THREE.Matrix4();
+
   return {
     lookY: 1.6, bloom: 0.62, threshold: 0.6, exposure: 1.05,
     update(t, camera) {
@@ -376,6 +407,14 @@ export function createWorld(scene) {
         b.g.rotation.y = fl.dir > 0 ? 0 : Math.PI;
         const flap = Math.sin(t * 7. + b.ph) * 0.7 + 0.1; b.wl.rotation.z = -flap; b.wr.rotation.z = flap;
       });
+      // roller-coaster car: slower over the crest, faster through the dips
+      const c = coaster, dt = Math.min(0.05, Math.max(0, t - c.last)); c.last = t;
+      c.curve.getPointAt(c.u, _cp); const hf = (_cp.y - c.minY) / (c.maxY - c.minY);
+      c.u = (c.u + dt * (0.11 - 0.07 * hf)) % 1;
+      c.curve.getPointAt(c.u, _cp); c.curve.getTangentAt(c.u, _ct);
+      c.car.position.copy(_cp).y += 0.9; _cm.lookAt(_c0, _ct, _cup); c.car.quaternion.setFromRotationMatrix(_cm);
+      c.glow.position.copy(c.car.position);
+      c.trail.forEach((s, i) => { let u = c.u - (i + 1) * 0.004; if (u < 0) u += 1; c.curve.getPointAt(u, s.position); s.position.y += 0.9; s.material.opacity = 0.5 * (1 - i / c.trail.length); });
     },
     setLowQuality(low) {
       petalGrp.visible = !low; lanterns.visible = !low;
@@ -383,6 +422,7 @@ export function createWorld(scene) {
       waterfalls.forEach(w => w.mist.visible = !low);
       flies.geometry.setDrawRange(0, low ? 160 : 500);
       birds.forEach(b => { if (b.fl === flocks[1]) b.g.visible = !low; });
+      coaster.glow.visible = !low; coaster.trail.forEach(s => s.visible = !low);
     },
   };
 }
