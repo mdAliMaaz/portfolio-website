@@ -125,6 +125,17 @@ export function createWorld(scene) {
       m.compose(p, q, sc); trees.setMatrixAt(k, m);
     }
     grp.add(trees);
+
+    // blossom (pink) trees scattered among the green
+    const nb = Math.max(1, Math.floor(nt / 3));
+    const blossom = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ color: 0xff92c6, emissive: 0x7a2a58, emissiveIntensity: 0.7, flatShading: true }), nb);
+    for (let k = 0; k < nb; k++) {
+      const a = hash(k, i, 5) * Math.PI * 2, d = Math.sqrt(hash(k, i, 6)) * r * 0.7, s = 0.7 + hash(k, i, 7) * (0.6 + r * 0.05);
+      p.set(Math.cos(a) * d, h / 2 + 0.6 * s, Math.sin(a) * d); sc.set(s, s * (1.2 + hash(k, i, 8)), s);
+      m.compose(p, q, sc); blossom.setMatrixAt(k, m);
+    }
+    grp.add(blossom);
+
     grp.position.set(x, y, z);
     scene.add(grp);
     islands.push({ grp, y, ph: i * 1.7, r, h });
@@ -176,18 +187,202 @@ export function createWorld(scene) {
   flies.frustumCulled = false;
   scene.add(flies);
 
+  const PX = Math.min(devicePixelRatio, 2);
+  const glowTex = cloudTex; // soft white radial, tinted per use
+
+  /* ---- celestial backdrop: a ringed planet, a moon and aurora, kept in the sky as the camera travels ---- */
+  const celestial = new THREE.Group();
+  scene.add(celestial);
+
+  const pcv = document.createElement('canvas'); pcv.width = pcv.height = 256;
+  const pg = pcv.getContext('2d');
+  pg.save(); pg.translate(128, 128); pg.rotate(-0.42); pg.scale(1, 0.33);
+  pg.lineWidth = 9; pg.strokeStyle = 'rgba(206,176,255,.45)'; pg.beginPath(); pg.arc(0, 0, 112, 0, 7); pg.stroke();
+  pg.lineWidth = 3; pg.strokeStyle = 'rgba(255,225,245,.3)'; pg.beginPath(); pg.arc(0, 0, 128, 0, 7); pg.stroke();
+  pg.restore();
+  const pr = pg.createRadialGradient(98, 94, 8, 128, 128, 82);
+  pr.addColorStop(0, '#fdeaf4'); pr.addColorStop(.5, '#d6a6ea'); pr.addColorStop(1, '#4e357f');
+  pg.fillStyle = pr; pg.beginPath(); pg.arc(128, 128, 80, 0, 7); pg.fill();
+  pg.save(); pg.translate(128, 128); pg.rotate(-0.42); pg.scale(1, 0.33);
+  pg.lineWidth = 9; pg.strokeStyle = 'rgba(232,205,255,.55)'; pg.beginPath(); pg.arc(0, 0, 112, 0.18 * Math.PI, 0.82 * Math.PI); pg.stroke();
+  pg.restore();
+  const planet = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(pcv), transparent: true, depthWrite: false, fog: false, opacity: 0.92 }));
+  planet.scale.set(150, 150, 1); planet.position.set(150, 150, -330); planet.renderOrder = -8; celestial.add(planet);
+
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xfff0e6, transparent: true, depthWrite: false, fog: false, opacity: 0.75, blending: THREE.AdditiveBlending }));
+  moon.scale.set(30, 30, 1); moon.position.set(-150, 135, -345); moon.renderOrder = -8; celestial.add(moon);
+
+  const auroraMat = () => new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uT: shared.uT },
+    vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 vU; uniform float uT;
+      void main(){
+        float x=vU.x*7.;
+        float warp=sin(x*1.3+uT*.25)+.5*sin(x*2.7-uT*.17);
+        float bands=.5+.5*sin(x*22.+warp*2.+uT*.4);
+        float ray=pow(bands,2.);
+        float fade=smoothstep(0.,.18,vU.y)*smoothstep(1.,.45,vU.y);
+        vec3 c=mix(vec3(.25,1.,.6), vec3(.7,.35,1.), vU.x+.15*sin(uT*.1));
+        float a=ray*fade*.42;
+        gl_FragColor=vec4(c*a*2.2, a);
+      }`,
+  });
+  const auroras = [];
+  [[-30, 150, -300, 0.25], [70, 170, -290, -0.3]].forEach(([x, y, z, rot]) => {
+    const a = new THREE.Mesh(new THREE.PlaneGeometry(420, 150), auroraMat());
+    a.position.set(x, y, z); a.rotation.y = rot; a.renderOrder = -7; celestial.add(a); auroras.push(a);
+  });
+
+  /* ---- distant mountain silhouette ring around the horizon ---- */
+  const mountains = (() => {
+    const R = 175, N = 150, baseY = waterY - 4;
+    const v = [], c = [];
+    const sunAz = Math.atan2(shared.uSunDir.value.x, shared.uSunDir.value.z);
+    const peak = i => {
+      const a = i / N * Math.PI * 2;
+      const n = Math.sin(a * 3.1) + 0.6 * Math.sin(a * 6.7 + 1.3) + 0.3 * Math.sin(a * 13.1) + hash(i, 7, 3) * 0.8;
+      return { a, h: baseY + 16 + (n * .5 + .5) * 30 };
+    };
+    const vtx = (a, y) => v.push(Math.cos(a) * R, y, Math.sin(a) * R);
+    const colAt = (a, top) => {
+      const base = (top ? new THREE.Color(0x120a24) : new THREE.Color(0x3a2b5c));
+      const warm = Math.max(0, Math.cos(a - sunAz));
+      const cc = base.lerp(new THREE.Color(0xff6a50), warm * (top ? .35 : .12));
+      c.push(cc.r, cc.g, cc.b);
+    };
+    for (let i = 0; i < N; i++) {
+      const p0 = peak(i), p1 = peak((i + 1) % N), a1 = (i + 1) / N * Math.PI * 2;
+      vtx(p0.a, baseY); colAt(p0.a, false); vtx(a1, baseY); colAt(a1, false); vtx(a1, p1.h); colAt(a1, true);
+      vtx(p0.a, baseY); colAt(p0.a, false); vtx(a1, p1.h); colAt(a1, true); vtx(p0.a, p0.h); colAt(p0.a, true);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false }));
+    m.renderOrder = -6; scene.add(m); return m;
+  })();
+
+  /* ---- waterfalls cascading off a few islands into mist ---- */
+  const waterfalls = [];
+  [islands[2], islands[1], islands[3]].forEach((isl, idx) => {
+    const top = isl.y - isl.h / 2 + 0.5, bot = waterY + 0.3, spread = isl.r * 0.18, n = 240;
+    const pos = new Float32Array(n * 3), seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (hash(i, idx, 1) - .5) * spread; pos[i * 3 + 2] = (hash(i, idx, 2) - .5) * spread; seed[i] = hash(i, idx, 3); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    const pts = new THREE.Points(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uT: shared.uT, uPx: { value: PX }, uTop: { value: top }, uBot: { value: bot } },
+      vertexShader: `attribute float seed; uniform float uT,uPx,uTop,uBot; varying float vA;
+        void main(){ float span=uTop-uBot; float prog=fract(seed+uT*0.55);
+          vec3 p=position; p.y=uTop-prog*span; float w=0.3+prog*prog*1.6;
+          p.x+=sin(seed*50.+uT*2.)*w; p.z+=cos(seed*40.+uT*2.)*w*0.5;
+          vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
+          gl_PointSize=(2.5+seed*2.)*uPx*(42./-mv.z); vA=smoothstep(0.,.1,prog)*(1.-prog*0.7); }`,
+      fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(0.75,0.95,1.,smoothstep(.5,0.,d)*vA*0.8); }`,
+    }));
+    pts.frustumCulled = false; pts.position.set(isl.grp.position.x, 0, isl.grp.position.z); scene.add(pts);
+    const mist = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xbfe8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.4 }));
+    mist.scale.set(spread * 6, 6, 1); mist.position.set(isl.grp.position.x, bot + 2, isl.grp.position.z); scene.add(mist);
+    waterfalls.push({ mist });
+  });
+
+  /* ---- sky lanterns rising over the sea ---- */
+  const LN = 46, lp = new Float32Array(LN * 3), lsd = new Float32Array(LN);
+  for (let i = 0; i < LN; i++) { lp.set([(hash(i, 2, 5) - .5) * 180, hash(i, 3, 5) * 70, -10 - hash(i, 4, 5) * 110], i * 3); lsd[i] = hash(i, 5, 5); }
+  const lgeo = new THREE.BufferGeometry();
+  lgeo.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lgeo.setAttribute('seed', new THREE.BufferAttribute(lsd, 1));
+  const lanterns = new THREE.Points(lgeo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: shared.uT, uPx: { value: PX } },
+    vertexShader: `attribute float seed; uniform float uT,uPx; varying float vF;
+      void main(){ vec3 p=position; p.y=mod(p.y+uT*(1.+seed*1.5), 74.)-6.; p.x+=sin(uT*.3+seed*30.)*2.; p.z+=cos(uT*.25+seed*20.)*2.;
+        vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=(6.+seed*6.)*uPx*(34./-mv.z); vF=.7+.3*sin(uT*4.+seed*60.); }`,
+    fragmentShader: `varying float vF; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; float core=smoothstep(.5,0.,d); vec3 c=mix(vec3(1.,.5,.15), vec3(1.,.85,.5), core); gl_FragColor=vec4(c, core*vF); }`,
+  }));
+  lanterns.frustumCulled = false; scene.add(lanterns);
+
+  /* ---- drifting cherry-blossom petals (follow the camera) ---- */
+  const petCv = document.createElement('canvas'); petCv.width = petCv.height = 64;
+  const px2 = petCv.getContext('2d'), pgr = px2.createRadialGradient(32, 24, 2, 32, 34, 30);
+  pgr.addColorStop(0, 'rgba(255,225,240,.95)'); pgr.addColorStop(1, 'rgba(255,150,205,0)');
+  px2.fillStyle = pgr; px2.beginPath(); px2.ellipse(32, 34, 13, 26, 0, 0, 7); px2.fill();
+  const petalTex = new THREE.CanvasTexture(petCv);
+  const PETN = 200, pp = new Float32Array(PETN * 3), psd = new Float32Array(PETN);
+  for (let i = 0; i < PETN; i++) { pp.set([(hash(i, 1, 6) - .5) * 90, hash(i, 2, 6) * 55, -70 + hash(i, 3, 6) * 80], i * 3); psd[i] = hash(i, 4, 6); }
+  const petG = new THREE.BufferGeometry();
+  petG.setAttribute('position', new THREE.BufferAttribute(pp, 3)); petG.setAttribute('seed', new THREE.BufferAttribute(psd, 1));
+  const petals = new THREE.Points(petG, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uT: shared.uT, uPx: { value: PX }, uTex: { value: petalTex } },
+    vertexShader: `attribute float seed; uniform float uT,uPx; varying float vS;
+      void main(){ vec3 p=position; float span=58.; p.y=span-mod(uT*(2.+seed*2.)+seed*span, span)-6.;
+        p.x+=sin(uT*(.6+seed)+seed*30.)*3.; p.z+=cos(uT*.5+seed*25.)*2.;
+        vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=(7.+seed*7.)*uPx*(34./-mv.z); vS=seed; }`,
+    fragmentShader: `uniform float uT; uniform sampler2D uTex; varying float vS;
+      void main(){ float an=uT*(1.+vS*2.)+vS*6.28; vec2 uv=gl_PointCoord-.5; mat2 R=mat2(cos(an),-sin(an),sin(an),cos(an)); uv=R*uv+.5; vec4 t=texture2D(uTex,uv); if(t.a<.02)discard; gl_FragColor=vec4(t.rgb, t.a*0.85); }`,
+  }));
+  petals.frustumCulled = false; const petalGrp = new THREE.Group(); petalGrp.add(petals); scene.add(petalGrp);
+
+  /* ---- flocks of flapping birds ---- */
+  const wingGeo = sx => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, 0, 0, -0.5, sx * 2.6, 0, 0.1], 3)); return g; };
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0x140b20, side: THREE.DoubleSide });
+  const makeBird = () => { const g = new THREE.Group(); const wl = new THREE.Mesh(wingGeo(-1), birdMat), wr = new THREE.Mesh(wingGeo(1), birdMat); g.add(wl, wr); return { g, wl, wr }; };
+  const flocks = [
+    { y: 34, z: -55, dir: 1, spd: 7, span: 260, off: 0, n: 12 },
+    { y: 46, z: -82, dir: -1, spd: 5.5, span: 300, off: 120, n: 9 },
+  ];
+  const birds = [];
+  flocks.forEach((fl, fi) => { for (let k = 0; k < fl.n; k++) { const b = makeBird(); b.g.scale.setScalar(0.5 + hash(k, fi, 2) * 0.5); scene.add(b.g); birds.push({ ...b, fl, k, ph: k * 0.5 + fi }); } });
+
+  /* ---- upgrade the ring-portal: orbiting energy + a soft glow ---- */
+  const PO = 140, op = new Float32Array(PO * 3), osd = new Float32Array(PO);
+  for (let i = 0; i < PO; i++) osd[i] = hash(i, 9, 1);
+  const og = new THREE.BufferGeometry();
+  og.setAttribute('position', new THREE.BufferAttribute(op, 3)); og.setAttribute('seed', new THREE.BufferAttribute(osd, 1));
+  const portalOrbit = new THREE.Points(og, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: shared.uT, uPx: { value: PX } },
+    vertexShader: `attribute float seed; uniform float uT,uPx; varying float vA;
+      void main(){ float an=seed*6.2831+uT*(0.6+seed*0.4); float rad=4.0+sin(seed*20.+uT)*0.5;
+        vec3 p=vec3(cos(an)*rad, sin(an)*rad, sin(seed*30.+uT*0.5)*0.4);
+        vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=(2.+seed*3.)*uPx*(40./-mv.z); vA=.5+.5*sin(uT*3.+seed*40.); }`,
+    fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(1.,.6,.72, smoothstep(.5,0.,d)*vA); }`,
+  }));
+  portalOrbit.frustumCulled = false; portalOrbit.position.copy(ring.position); big.grp.add(portalOrbit);
+  const portalGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff5a7a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }));
+  portalGlow.scale.set(13, 13, 1); portalGlow.position.copy(ring.position); big.grp.add(portalGlow);
+
   return {
+    lookY: 1.6, bloom: 0.62, threshold: 0.6, exposure: 1.05,
     update(t, camera) {
       shared.uT.value = t;
       sky.position.copy(camera.position);
       water.position.x = camera.position.x; water.position.z = camera.position.z;
       water.material.uniforms.uCam.value.copy(camera.position);
+      celestial.position.set(camera.position.x, 0, camera.position.z);
+      mountains.position.set(camera.position.x, 0, camera.position.z);
+      petalGrp.position.set(camera.position.x, 0, camera.position.z);
       islands.forEach(({ grp, y, ph }, i) => {
         grp.position.y = y + Math.sin(t * 0.35 + ph) * 0.5;
         grp.rotation.y = t * 0.02 * (i % 2 ? 1 : -1) + ph;
       });
       ring.rotation.y = t * 0.3; ring2.rotation.x = t * 0.4;
+      portalGlow.material.opacity = 0.4 + 0.15 * Math.sin(t * 2.);
       clouds.forEach((c, i) => { c.position.x += 0.004 * (1 + (i % 3)); if (c.position.x > 120) c.position.x = -120; });
+      waterfalls.forEach((w, i) => { w.mist.material.opacity = 0.3 + 0.15 * Math.sin(t * 3. + i); });
+      birds.forEach(b => {
+        const fl = b.fl, lead = ((t * fl.spd + fl.off) % fl.span) - fl.span / 2, x = fl.dir > 0 ? lead : -lead;
+        const row = Math.ceil(b.k / 2), side = (b.k % 2 ? 1 : -1);
+        b.g.position.set(x - fl.dir * row * 3.2, fl.y + Math.sin(t * 0.6 + b.ph) * 1.5, fl.z + side * row * 2.4);
+        b.g.rotation.y = fl.dir > 0 ? 0 : Math.PI;
+        const flap = Math.sin(t * 7. + b.ph) * 0.7 + 0.1; b.wl.rotation.z = -flap; b.wr.rotation.z = flap;
+      });
+    },
+    setLowQuality(low) {
+      petalGrp.visible = !low; lanterns.visible = !low;
+      auroras.forEach(a => a.visible = !low);
+      waterfalls.forEach(w => w.mist.visible = !low);
+      flies.geometry.setDrawRange(0, low ? 160 : 500);
+      birds.forEach(b => { if (b.fl === flocks[1]) b.g.visible = !low; });
     },
   };
 }
